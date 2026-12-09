@@ -138,8 +138,9 @@ input[aria-invalid="true"] {
 
 .error.banner {
   margin-bottom: 16px;
-  padding: 12px 14px;
-  border-left: 4px solid var(--alert);
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--alert) 30%, transparent);
+  border-radius: 10px;
   background: var(--alert-soft);
 }
 
@@ -210,4 +211,48 @@ input[aria-invalid="true"] {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Surfaces du navigateur aux couleurs de l'application */
+::selection {
+  background: color-mix(in srgb, var(--lagoon) 28%, transparent);
+  color: var(--night);
+}
+
+html {
+  scrollbar-color: #b9c6cc transparent;
+  caret-color: var(--lagoon);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: #b9c6cc padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted) padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:focus-visible {
+  border-radius: 6px;
+}
+
+.secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondary:disabled:hover {
+  background: transparent;
+  color: var(--night);
 }
