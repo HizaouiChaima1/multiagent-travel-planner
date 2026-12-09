@@ -136,9 +136,49 @@ class CostBreakdown(BaseModel):
 class AgentStep(BaseModel):
     """US08 - une étape du journal de l'orchestrateur."""
 
-    agent: Literal["planificateur", "programme", "budget"]
+    agent: Literal["meteo", "explorateur", "planificateur", "programme", "budget"]
     message: str
     duration_ms: int = Field(ge=0)
+
+
+class DayWeather(BaseModel):
+    """Météo réelle d'un jour (agent météo, Open-Meteo)."""
+
+    date: date
+    t_min: float
+    t_max: float
+    rain_prob: float
+    precip_mm: float = 0
+    code: int = 0
+    label: str = ""
+    icon: str = ""
+    rainy: bool = False
+
+
+class Tip(BaseModel):
+    text: str
+    url: Optional[str] = None
+
+
+class Insights(BaseModel):
+    """Ce que l'agent explorateur a trouvé sur la destination (Wikipédia, recherche web, pays)."""
+
+    summary: Optional[str] = None
+    image: Optional[str] = None
+    wiki_url: Optional[str] = None
+    tips: list[Tip] = Field(default_factory=list)
+    search_provider: Optional[str] = None
+    country: Optional[dict] = None
+    rate_eur_tnd: Optional[float] = None
+    weather_source: Optional[str] = None
+
+
+class Place(BaseModel):
+    name: str
+    kind: Literal["city", "hotel", "activity"]
+    lat: float
+    lon: float
+    approx: bool = False
 
 
 class ItineraryGenerateRequest(BaseModel):
@@ -165,6 +205,11 @@ class Itinerary(BaseModel):
     budget_message: Optional[str] = None
     steps: list[AgentStep] = Field(default_factory=list)
     created_at: datetime
+    # Ajouts « agents visibles » (optionnels : le contrat d'origine reste valide)
+    weather: list[DayWeather] = Field(default_factory=list)
+    insights: Optional[Insights] = None
+    places: list[Place] = Field(default_factory=list)
+    trace: list[dict] = Field(default_factory=list)
 
 
 class PlannerChoice(BaseModel):

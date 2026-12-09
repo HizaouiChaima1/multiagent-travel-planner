@@ -13,6 +13,8 @@ export const CATEGORY_LABEL = {
 export const SETTING_LABEL = { indoor: "Intérieur", outdoor: "Extérieur" };
 
 export const AGENT_LABEL = {
+  meteo: "Agent météo",
+  explorateur: "Agent explorateur",
   planificateur: "Agent planificateur",
   programme: "Agent programme",
   budget: "Agent budget",

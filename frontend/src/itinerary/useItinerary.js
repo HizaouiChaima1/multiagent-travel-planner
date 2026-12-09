@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchLatestItinerary, generateItinerary } from "../api/itineraries.js";
+import { fetchLatestItinerary, generateItineraryStream } from "../api/itineraries.js";
 import { fetchTrip } from "../api/trips.js";
 
 /**
  * Charge le voyage et son dernier itinéraire ; lance les agents s'il n'y en a pas encore.
+ * Les agents tournent en direct : `events` reçoit leurs pensées, outils et messages.
  * status : "loading" | "generating" | "ready" | "error"
  */
 export function useItinerary(tripId) {
@@ -11,13 +12,23 @@ export function useItinerary(tripId) {
   const [itinerary, setItinerary] = useState(null);
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
+  const [events, setEvents] = useState([]);
 
   const generate = useCallback(async () => {
     setStatus("generating");
     setError("");
+    setEvents([]);
     try {
-      setItinerary(await generateItinerary(tripId));
-      setStatus("ready");
+      const last = await generateItineraryStream(tripId, (event) =>
+        setEvents((list) => [...list, event]),
+      );
+      if (last?.type === "done") {
+        setItinerary(last.itinerary);
+        setStatus("ready");
+      } else {
+        setError(last?.message ?? "Les agents n'ont pas pu préparer l'itinéraire.");
+        setStatus("error");
+      }
     } catch (e) {
       setError(e.message);
       setStatus("error");
@@ -52,5 +63,5 @@ export function useItinerary(tripId) {
     };
   }, [tripId, generate]);
 
-  return { trip, itinerary, status, error, generate };
+  return { trip, itinerary, status, error, generate, events };
 }

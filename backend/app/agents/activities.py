@@ -61,8 +61,16 @@ def _ordered_candidates(city: str, max_price: float) -> list[dict]:
     return ordered
 
 
-def schedule_activities(itinerary: Itinerary, mode: str = "normal") -> list[ItineraryDay]:
-    """Renvoie les jours du séjour remplis d'activités, sans chevauchement."""
+def schedule_activities(
+    itinerary: Itinerary, mode: str = "normal", rainy_dates: frozenset | None = None
+) -> list[ItineraryDay]:
+    """Renvoie les jours du séjour remplis d'activités, sans chevauchement.
+
+    rainy_dates (agent météo) : ces jours-là, seules les activités en intérieur sont placées.
+    Par défaut : les jours marqués pluvieux dans itinerary.weather.
+    """
+    if rainy_dates is None:
+        rainy_dates = frozenset(w.date for w in itinerary.weather if w.rainy)
     flights_and_hotel = itinerary.cost.flights + itinerary.cost.hotel
     # Enveloppe d'activités par personne (0 si les vols et l'hôtel prennent tout le budget).
     remaining = 0.0
@@ -79,9 +87,12 @@ def schedule_activities(itinerary: Itinerary, mode: str = "normal") -> list[Itin
         spent = 0.0
         cursor, end = windows[index]
         slots: list[ScheduledActivity] = []
+        rainy = day.date in rainy_dates
         for activity in list(pool):
             if len(slots) == per_day:
                 break
+            if rainy and activity["setting"] == "outdoor":
+                continue
             finish = cursor + timedelta(hours=activity["duration_hours"])
             if finish > end or spent + activity["price"] > day_budget:
                 continue

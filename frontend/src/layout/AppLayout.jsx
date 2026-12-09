@@ -15,6 +15,7 @@ export default function AppLayout() {
         <nav className="topbar-nav" aria-label="Navigation principale">
           <NavLink to="/planifier">Nouveau voyage</NavLink>
           <NavLink to="/voyages">Mes voyages</NavLink>
+          <NavLink to="/agents">Agents & outils</NavLink>
         </nav>
         <div className="topbar-account">
           <span className="topbar-email">{user.email}</span>

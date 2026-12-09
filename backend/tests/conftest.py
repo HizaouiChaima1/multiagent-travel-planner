@@ -1,3 +1,7 @@
+import os
+
+os.environ.setdefault("OFFLINE_TOOLS", "1")  # outils réels : réponses fixes, sans réseau
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
