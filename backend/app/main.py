@@ -1,12 +1,13 @@
 import os
 from contextlib import asynccontextmanager
 
+from app import dotenv_loader  # noqa: F401  (avant tout : variables du .env)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (enregistre les tables)
 from app.db import Base, engine
-from app.routers import activities, auth, flights, hotels, itineraries, trips
+from app.routers import activities, assistant, auth, flights, hotels, itineraries, trips
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(assistant.router)
 app.include_router(activities.router)
 app.include_router(flights.router)
 app.include_router(hotels.router)

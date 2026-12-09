@@ -91,7 +91,8 @@ def test_unusable_llm_falls_back_to_mock_data(client, with_llm):
     trip_id = make_trip(client)
     r = client.post("/itineraries/generate", json={"trip_id": trip_id})
     assert r.status_code == 201
-    assert "données simulées" in r.json()["steps"][0]["message"]
+    planner = next(s for s in r.json()["steps"] if s["agent"] == "planificateur")
+    assert "données simulées" in planner["message"]
 
 
 def test_missing_api_key_falls_back_to_mock_data(client, monkeypatch):
@@ -126,7 +127,10 @@ def test_generated_itinerary_has_programme_and_agent_log(client, monkeypatch):
     monkeypatch.setenv("PLANNER_MOCK", "1")
     trip_id = make_trip(client)
     body = client.post("/itineraries/generate", json={"trip_id": trip_id}).json()
-    assert [s["agent"] for s in body["steps"]][:3] == ["planificateur", "programme", "budget"]
+    agents = [s["agent"] for s in body["steps"]]
+    # les agents météo et explorateur tournent en parallèle, avant les trois autres
+    assert sorted(agents[:2]) == ["explorateur", "meteo"]
+    assert agents[2:5] == ["planificateur", "programme", "budget"]
     assert sum(len(d["activities"]) for d in body["days"]) > 0
 
 

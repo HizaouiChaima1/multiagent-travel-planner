@@ -61,3 +61,33 @@ openapi.yaml
 Inès Cherif (Product Owner) · Khairi Hammami (Scrum Master) · Chaima, Ryned, Mahdi, Ranim (développeurs). Encadrante : Mme Wala Rebhi.
 
 Travail en sprints de 2 semaines suivis dans Jira. Une branche et une pull request relue par ticket, aucun commit direct sur `main`.
+
+## Agents visibles et outils réels (Sprint 2)
+
+L'orchestrateur LangGraph enchaîne maintenant **6 agents**. Le frontend montre leur travail **en direct** (flux SSE `POST /itineraries/generate/stream`) :
+
+```
+START ─┬─ Météo ───────┐
+       └─ Explorateur ─┴─> Planificateur (LLM Groq) -> Programme <-> Budget -> END
+Assistant (chat) : agent ReAct qui choisit seul ses outils
+```
+
+| Agent | Outils | API |
+|---|---|---|
+| Météo | `get_weather` | Open-Meteo (prévisions, ou climat de l'an dernier si > 16 jours), sans clé |
+| Explorateur | `web_search`, `wikipedia_summary`, `country_info`, `exchange_rate` | Tavily (clé gratuite), Wikipédia, Open-Meteo, open.er-api.com |
+| Planificateur | `search_flights`, `search_hotels` + LLM Groq | catalogue simulé |
+| Programme | `search_activities`, `geocode_place` | catalogue simulé, Nominatim (OpenStreetMap) |
+| Budget | taux de change de l'explorateur | coût en € et en dinars |
+| Assistant | tous les outils réels + catalogue | Groq tool-calling, raisonnement gpt-oss affiché |
+
+Ce qu'on voit dans l'interface :
+- **Pendant la génération** : le graphe animé (nœuds actifs, messages qui circulent entre les agents) et le fil des pensées et des appels d'outils (entrées, réponse, durée, badge « API réelle »).
+- **Page voyage, onglets** :
+  - *Programme* : la météo de chaque jour ; ☔ les jours de pluie, uniquement des activités en intérieur.
+  - *Agents* : la trace enregistrée, rejouable.
+  - *Destination* : le résumé, les conseils sourcés, les infos pays, le budget en TND et la carte.
+- **Bouton « Demander aux agents »** : le chat de l'agent assistant.
+- **Page « Agents & outils »** (`/agents`) : chaque outil peut être testé en direct.
+
+Clé Tavily : créez-la gratuitement sur https://app.tavily.com, puis mettez `TAVILY_API_KEY=...` dans `.env`. Sans cette clé, la recherche web se rabat sur Wikipédia. En local hors Docker, le backend lit `.env` tout seul. En test, `OFFLINE_TOOLS=1` (réglé dans `conftest.py`) remplace les appels réseau par des réponses fixes.

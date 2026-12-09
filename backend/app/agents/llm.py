@@ -38,3 +38,21 @@ def get_planner_llm():
         max_retries=0,  # les nouvelles tentatives sont gérées par le planificateur
     )
     return model.with_structured_output(PlannerChoice)
+
+
+def get_chat_llm(temperature: float = 0.3, timeout: int = 20):
+    """ChatGroq brut (agents explorateur et assistant), ou None sans clé / en mode hors ligne."""
+    if os.getenv("PLANNER_MOCK") == "1" or os.getenv("OFFLINE_TOOLS") == "1":
+        return None
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        return None
+    from langchain_groq import ChatGroq
+
+    return ChatGroq(
+        model=os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL),
+        api_key=api_key,
+        temperature=temperature,
+        timeout=timeout,
+        max_retries=1,
+    )

@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents.events import start_run
 from app.agents.errors import NoAvailabilityError, PlannerError
 from app.agents.graph import plan_trip
 from app.agents.llm import get_planner_llm
@@ -13,6 +15,7 @@ from app.models import Trip, User
 from app.routers.trips import get_owned_trip
 from app.schemas import Itinerary, ItineraryGenerateRequest
 from app.security import get_current_user
+from app.sse import run_streaming
 
 router = APIRouter(tags=["itineraries"])
 
@@ -41,23 +44,30 @@ def generate_itinerary(
     db: Session = Depends(get_db),
 ):
     """US08 - les agents planificateur, programme et budget construisent l'itinéraire."""
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    request = {
+    request = _trip_request(trip)
+    trace = start_run()  # garde la trace des agents pour la rejouer dans le frontend
+    try:
+        itinerary = plan_trip(request, llm).model_copy(update={"trace": trace})
+    except NoAvailabilityError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except PlannerError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return _save(db, trip, itinerary, request["now"])
+
+
+def _trip_request(trip: Trip) -> dict:
+    return {
         "id": trip.id,
         "destination": trip.destination,
         "departure_date": trip.departure_date,
         "return_date": trip.return_date,
         "travelers": trip.travelers,
         "budget": trip.budget,
-        "now": now,
+        "now": datetime.now(timezone.utc).replace(tzinfo=None),
     }
-    try:
-        itinerary = plan_trip(request, llm)
-    except NoAvailabilityError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except PlannerError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+
+def _save(db: Session, trip: Trip, itinerary: Itinerary, now) -> Itinerary:
     row = ItineraryRow(trip_id=trip.id, payload={}, created_at=now)
     db.add(row)
     db.flush()  # obtient l'identifiant
@@ -65,6 +75,33 @@ def generate_itinerary(
     row.payload = itinerary.model_dump(mode="json")
     db.commit()
     return itinerary
+
+
+@router.post("/itineraries/generate/stream")
+def generate_itinerary_stream(
+    trip: Trip = Depends(requested_trip),
+    llm=Depends(planner_llm),
+    db: Session = Depends(get_db),
+):
+    """Même travail que /itineraries/generate, mais en direct (Server-Sent Events) :
+    pensées, appels d'outils et messages entre agents arrivent au fil de l'eau ;
+    le dernier événement (type "done") contient l'itinéraire enregistré."""
+    request = _trip_request(trip)
+
+    def work(trace: list) -> dict:
+        try:
+            itinerary = plan_trip(request, llm)
+        except (NoAvailabilityError, PlannerError) as exc:
+            return {"type": "error", "agent": "orchestrateur", "message": str(exc)}
+        itinerary = itinerary.model_copy(update={"trace": list(trace)})
+        saved = _save(db, trip, itinerary, request["now"])
+        return {"type": "done", "agent": "orchestrateur", "itinerary": saved.model_dump(mode="json")}
+
+    return StreamingResponse(
+        run_streaming(work),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/itineraries/{itinerary_id}", response_model=Itinerary)

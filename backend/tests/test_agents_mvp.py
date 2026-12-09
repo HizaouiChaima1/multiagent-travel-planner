@@ -98,7 +98,9 @@ def test_budget_agent_asks_for_free_programme_when_activities_cost_too_much():
 
 def test_orchestrator_logs_each_agent_in_order():
     it = plan_trip(trip(budget=1500), llm=None)
-    assert [s.agent for s in it.steps] == ["planificateur", "programme", "budget"]
+    agents = [s.agent for s in it.steps]
+    assert sorted(agents[:2]) == ["explorateur", "meteo"]  # en parallèle, outils réels
+    assert agents[2:] == ["planificateur", "programme", "budget"]
     assert all(s.message for s in it.steps)
 
 
