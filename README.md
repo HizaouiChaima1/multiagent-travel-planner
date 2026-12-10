@@ -47,7 +47,7 @@ Les agents ne se parlent qu'à travers l'état partagé du graphe LangGraph. Cha
    - **Destination** : résumé de la ville, conseils web avec leurs sources, fiche pays, budget en dinars, carte OpenStreetMap.
 6. **« Demander aux agents »** (bouton en bas à droite) : le chat de l'agent assistant. On voit chaque outil qu'il appelle.
 7. **Agents & outils** (`/agents`) : les 6 agents, et chaque outil réel avec un bouton « Tester en direct ».
-8. **Mes voyages** : l'historique de l'utilisateur connecté.
+8. **Mes voyages** : l'historique de l'utilisateur connecté ; l'icône corbeille supprime un voyage et ses itinéraires.
 
 **Scénario de démo** : Rome, du 14 au 18 décembre 2026, 2 voyageurs, 1 500 €. Ensuite :
 - ouvrir l'onglet Agents puis Destination ;
@@ -110,21 +110,25 @@ De nouvelles dépendances frontend ont été ajoutées : `leaflet` pour la carte
 | Route | Rôle |
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | compte et jeton JWT |
-| `POST /trips`, `GET /trips` | demandes de voyage |
+| `POST /trips`, `GET /trips`, `GET /trips/{id}` | demandes de voyage |
+| `DELETE /trips/{id}` | supprime un voyage et ses itinéraires (`204`) |
 | `POST /itineraries/generate` | lance les agents (réponse unique) |
 | `POST /itineraries/generate/stream` | lance les agents **en direct** (SSE : `agent_start`, `thought`, `tool_call`, `tool_result`, `handoff`, `agent_end`, `done`) |
 | `GET /trips/{id}/itinerary` | dernier itinéraire, avec la trace des agents |
 | `POST /trips/{id}/chat` | agent assistant, en direct (SSE) |
 | `GET /tools`, `POST /tools/{name}/run` | liste des outils réels, test d'un outil |
+| `GET /health` | état de l'API et de la base (`503` si la base ne répond pas) |
 
-Le contrat complet est dans `openapi.yaml`.
+Le contrat complet est dans `openapi.yaml` (OpenAPI 3.1). Le test `tests/test_openapi_contract.py` échoue si une route du code n'y est pas documentée. La documentation interactive générée par FastAPI reste disponible sur http://localhost:8000/docs.
+
+L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Tests
 
 ```bash
-cd backend && python -m pytest -q     # 104 tests ; ou : docker compose exec backend python -m pytest -q
+cd backend && python -m pytest -q     # 110 tests ; ou : docker compose exec backend python -m pytest -q
 cd frontend && npm test
 ```
 
@@ -133,6 +137,8 @@ Les tests n'appellent jamais Internet : `OFFLINE_TOOLS=1` (réglé dans `backend
 - les agents en parallèle ;
 - les activités en intérieur les jours de pluie ;
 - le catalogue d'outils.
+
+La date du jour est fixée au 1er décembre 2026 pendant les tests (`backend/tests/conftest.py`) : le catalogue simulé couvre décembre 2026 - janvier 2027, la suite reste donc verte quel que soit le jour où elle tourne.
 
 La CI GitHub Actions lance à chaque pull request : le lint et les tests backend, les tests et le build frontend, et le build Docker.
 
