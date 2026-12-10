@@ -1,11 +1,13 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+from tests.conftest import TODAY, auth_headers
 
 
 def payload(**over):
     base = {
         "destination": "Paris",
-        "departure_date": (date.today() + timedelta(days=30)).isoformat(),
-        "return_date": (date.today() + timedelta(days=37)).isoformat(),
+        "departure_date": (TODAY + timedelta(days=30)).isoformat(),
+        "return_date": (TODAY + timedelta(days=37)).isoformat(),
         "travelers": 2,
         "budget": 1500,
     }
@@ -28,13 +30,13 @@ def test_destination_case_insensitive(client):
 
 def test_past_departure_rejected(client):
     r = client.post("/trips", json=payload(
-        departure_date=(date.today() - timedelta(days=1)).isoformat()))
+        departure_date=(TODAY - timedelta(days=1)).isoformat()))
     assert r.status_code == 422
 
 
 def test_return_before_departure_rejected(client):
     r = client.post("/trips", json=payload(
-        return_date=(date.today() + timedelta(days=10)).isoformat()))
+        return_date=(TODAY + timedelta(days=10)).isoformat()))
     assert r.status_code == 422
 
 
@@ -68,3 +70,27 @@ def test_list_returns_saved_trips_most_recent_first(client):
 
 def test_trip_not_found(client):
     assert client.get("/trips/9999").status_code == 404
+
+
+def test_delete_trip_removes_it_from_history(client):
+    trip = client.post("/trips", json=payload()).json()
+    assert client.delete(f"/trips/{trip['id']}").status_code == 204
+    assert client.get(f"/trips/{trip['id']}").status_code == 404
+    assert client.get("/trips").json() == []
+
+
+def test_delete_trip_also_removes_its_itineraries(client, monkeypatch):
+    monkeypatch.setenv("PLANNER_MOCK", "1")
+    trip = client.post("/trips", json=payload(
+        destination="Rome", departure_date="2026-12-10", return_date="2026-12-14")).json()
+    assert client.post("/itineraries/generate", json={"trip_id": trip["id"]}).status_code == 201
+    assert client.delete(f"/trips/{trip['id']}").status_code == 204
+    assert client.get(f"/trips/{trip['id']}/itinerary").status_code == 404
+
+
+def test_delete_unknown_or_foreign_trip_returns_404(client):
+    assert client.delete("/trips/9999").status_code == 404
+    trip = client.post("/trips", json=payload()).json()
+    other = auth_headers(client, email="autre@example.com")
+    assert client.delete(f"/trips/{trip['id']}", headers=other).status_code == 404
+    assert client.get(f"/trips/{trip['id']}").status_code == 200

@@ -20,10 +20,15 @@
 }
 
 .trips li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
 }
 
 .trip-link {
+  flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -68,4 +73,26 @@
 
 .trip-budget {
   font-weight: 600;
+}
+
+.trip-delete {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.trip-delete:hover,
+.trip-delete:focus-visible {
+  color: var(--alert);
+  background: var(--alert-soft);
+  border-color: var(--alert);
 }

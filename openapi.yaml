@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: MultiAgent Travel Planner API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contrat d'API de MultiAgent Travel Planner (story TS02, sprint 1).
     Ce document est la référence commune : chaque module développe sa partie
@@ -59,6 +59,8 @@ tags:
     description: Demandes de voyage (EP3)
   - name: itineraries
     description: Génération et consultation de l'itinéraire (EP4, EP6)
+  - name: agents
+    description: Agent assistant (chat) et catalogue des outils réels
   - name: mock
     description: Données simulées (EP1), lues par les agents
 
@@ -66,23 +68,32 @@ paths:
   /health:
     get:
       tags: [system]
-      summary: Vérifier que le service répond
+      summary: Vérifier que le service et la base de données répondent
       operationId: health
       x-status: implemented
       x-story: TS01
       security: []
       responses:
         "200":
-          description: Service disponible.
+          description: Service et base de données disponibles.
           content:
             application/json:
               schema:
-                type: object
-                required: [status]
-                properties:
-                  status:
-                    type: string
-                    const: ok
+                $ref: "#/components/schemas/Health"
+              example:
+                status: ok
+                database: ok
+                version: 0.2.0
+        "503":
+          description: L'API répond mais la base de données est injoignable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+              example:
+                status: degraded
+                database: unavailable
+                version: 0.2.0
 
   /auth/register:
     post:
@@ -248,6 +259,28 @@ paths:
           $ref: "#/components/responses/TripNotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+    delete:
+      tags: [trips]
+      summary: Supprimer une demande de voyage
+      operationId: deleteTrip
+      x-status: implemented
+      x-story: US09
+      security:
+        - bearerAuth: []
+      description: |
+        Supprime la demande **et tous les itinéraires** générés pour elle.
+        Un voyage appartenant à un autre utilisateur renvoie `404`, comme un voyage inexistant.
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      responses:
+        "204":
+          description: Voyage supprimé (pas de corps de réponse).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/TripNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 
   /itineraries/generate:
     post:
@@ -317,6 +350,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /itineraries/generate/stream:
+    post:
+      tags: [itineraries]
+      summary: Générer l'itinéraire en direct (Server-Sent Events)
+      operationId: generateItineraryStream
+      x-status: implemented
+      x-story: US08, US12a
+      security:
+        - bearerAuth: []
+      description: |
+        Même travail que `POST /itineraries/generate`, mais la réponse est un flux
+        `text/event-stream`. Chaque message est une ligne `data: <JSON>` (voir `AgentEvent`).
+        Le premier événement est `run_start`, le dernier est `done` (avec l'itinéraire
+        enregistré dans `itinerary`) ou `error` (avec `message`). Des commentaires
+        `: keep-alive` sont envoyés toutes les 15 secondes pendant les longues étapes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItineraryGenerateRequest"
+      responses:
+        "200":
+          description: Flux d'événements des agents.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/AgentEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/TripNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
   /itineraries/{itinerary_id}:
     get:
       tags: [itineraries]
@@ -381,6 +449,121 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Voyage introuvable, ou aucun itinéraire généré pour l'instant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /trips/{trip_id}/chat:
+    post:
+      tags: [agents]
+      summary: Poser une question à l'agent assistant
+      operationId: chatWithAssistant
+      x-status: implemented
+      security:
+        - bearerAuth: []
+      description: |
+        L'agent assistant répond en s'appuyant sur le voyage, son dernier itinéraire et
+        les outils réels (météo, recherche web, taux de change...). Envoyer tout l'historique
+        de la conversation dans `messages`. Réponse en flux SSE, même format que
+        `/itineraries/generate/stream` ; sans `GROQ_API_KEY`, le flux se termine par un
+        événement `error` lisible.
+      parameters:
+        - $ref: "#/components/parameters/TripId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+            example:
+              messages:
+                - role: user
+                  content: Quel temps le 15 et combien en dinars ?
+      responses:
+        "200":
+          description: Flux d'événements de l'agent assistant.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/AgentEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/TripNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /tools:
+    get:
+      tags: [agents]
+      summary: Lister les outils réels utilisés par les agents
+      operationId: listTools
+      x-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Catalogue des outils et état de la configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolCatalog"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /tools/{name}/run:
+    post:
+      tags: [agents]
+      summary: Tester un outil réel en direct
+      operationId: runTool
+      x-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          example: get_weather
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ToolRun"
+            example:
+              params:
+                city: Rome
+                start: "2026-12-14"
+                end: "2026-12-18"
+      responses:
+        "200":
+          description: Résultat de l'outil et durée de l'appel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tool, ms, result]
+                properties:
+                  tool:
+                    type: string
+                  ms:
+                    type: integer
+                    minimum: 0
+                  result:
+                    description: Réponse de l'outil (forme propre à chaque outil).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Outil inconnu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Paramètres invalides pour cet outil.
           content:
             application/json:
               schema:
@@ -571,6 +754,104 @@ components:
             $ref: "#/components/schemas/ValidationError"
 
   schemas:
+    Health:
+      type: object
+      required: [status, database, version]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        database:
+          type: string
+          enum: [ok, unavailable]
+        version:
+          type: string
+
+    AgentEvent:
+      type: object
+      description: |
+        Un événement du flux SSE (ligne `data: <JSON>`). Les champs présents dépendent de `type`.
+      required: [type, agent]
+      properties:
+        type:
+          type: string
+          enum: [run_start, agent_start, thought, tool_call, tool_result, handoff, agent_end, done, error]
+        agent:
+          type: string
+          description: Agent à l'origine de l'événement (meteo, explorateur, planificateur, programme, budget, assistant, orchestrateur).
+        message:
+          type: string
+          description: Texte lisible (pensée, message d'erreur...).
+        itinerary:
+          $ref: "#/components/schemas/Itinerary"
+          description: Présent uniquement dans l'événement `done` de la génération.
+      additionalProperties: true
+
+    ChatMessage:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    ChatRequest:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+
+    ToolRun:
+      type: object
+      properties:
+        params:
+          type: object
+          additionalProperties: true
+          description: Paramètres de l'outil (voir `example` dans `GET /tools`).
+
+    ToolCatalog:
+      type: object
+      required: [offline, groq, tools]
+      properties:
+        offline:
+          type: boolean
+          description: "`true` si les outils renvoient des réponses fixes (OFFLINE_TOOLS=1)."
+        groq:
+          type: boolean
+          description: "`true` si une clé Groq est configurée."
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, description, api, host, needs_key, example, used_by]
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+              api:
+                type: string
+              host:
+                type: string
+              needs_key:
+                type: boolean
+              key_configured:
+                type: [boolean, "null"]
+              example:
+                type: object
+              used_by:
+                type: array
+                items:
+                  type: string
+
     DateTimeNaive:
       type: string
       pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?$"

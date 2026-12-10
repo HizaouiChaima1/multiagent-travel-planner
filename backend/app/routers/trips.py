@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Trip, User
+from app.models import Itinerary, Trip, User
 from app.schemas import TripCreate, TripOut
 from app.security import get_current_user
 
@@ -40,3 +40,13 @@ def list_trips(db: Session = Depends(get_db), user: User = Depends(get_current_u
 @router.get("/{trip_id}", response_model=TripOut)
 def get_trip(trip_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return get_owned_trip(trip_id, db, user)
+
+
+@router.delete("/{trip_id}", status_code=204)
+def delete_trip(trip_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Supprime un voyage de l'utilisateur et les itinéraires générés pour lui."""
+    trip = get_owned_trip(trip_id, db, user)
+    db.execute(delete(Itinerary).where(Itinerary.trip_id == trip.id))
+    db.delete(trip)
+    db.commit()
+    return Response(status_code=204)

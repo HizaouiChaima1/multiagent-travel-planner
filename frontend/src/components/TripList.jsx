@@ -1,8 +1,9 @@
+import { Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatBudget, formatDate, nightsBetween } from "../format.js";
 import "./TripList.css";
 
-export default function TripList({ trips, loading, error }) {
+export default function TripList({ trips, loading, error, onDelete }) {
   return (
     <section className="history" aria-labelledby="history-title">
       <h1 id="history-title">Mes voyages</h1>
@@ -43,6 +44,17 @@ export default function TripList({ trips, loading, error }) {
                     <p className="trip-id">Voir l'itinéraire</p>
                   </div>
                 </Link>
+                {onDelete && (
+                  <button
+                    type="button"
+                    className="trip-delete"
+                    onClick={() => onDelete(trip)}
+                    aria-label={`Supprimer le voyage à ${trip.destination}`}
+                    title="Supprimer"
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                  </button>
+                )}
               </li>
             );
           })}
