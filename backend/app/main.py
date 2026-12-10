@@ -2,11 +2,14 @@ import os
 from contextlib import asynccontextmanager
 
 from app import dotenv_loader  # noqa: F401  (avant tout : variables du .env)
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (enregistre les tables)
-from app.db import Base, engine
+from app.db import Base, engine, get_db
 from app.routers import activities, assistant, auth, flights, hotels, itineraries, trips
 
 
@@ -16,7 +19,9 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="MultiAgent Travel Planner", lifespan=lifespan)
+APP_VERSION = "0.2.0"
+
+app = FastAPI(title="MultiAgent Travel Planner", version=APP_VERSION, lifespan=lifespan)
 
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
 
@@ -37,5 +42,13 @@ app.include_router(trips.router)
 
 
 @app.get("/health")
-def health():
-    return {"status": "ok"}
+def health(db: Session = Depends(get_db)):
+    """État de l'API et de la base de données (503 si la base ne répond pas)."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "unavailable", "version": APP_VERSION},
+        )
+    return {"status": "ok", "database": "ok", "version": APP_VERSION}
