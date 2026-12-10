@@ -18,3 +18,9 @@ export const createTrip = (values) =>
 
 export const fetchTrip = (tripId) =>
   request(`/trips/${tripId}`, { fallback: "Voyage introuvable." });
+
+export const deleteTrip = (tripId) =>
+  request(`/trips/${tripId}`, {
+    method: "DELETE",
+    fallback: "Impossible de supprimer ce voyage.",
+  });
